@@ -7,15 +7,6 @@ const C=fs.existsSync(require('node:path').join(__dirname,'../tracker-core.js'))
 const workouts=vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../data.js'),'utf8')+';workouts');
 const header='Дата;День;Упражнение;Подход;Вес кг;Повторы/секунды/попытки;Единица;Вес тела кг;Сложность;Заметки';
 const csv=header+'\r\n2026-11-02;ТЯНИ;Становая тяга сумо;1;80;8;раз;68,5;7;"Первая; строка\nи вторая ""строка"""\r\n2026-11-02;ТЯНИ;Становая тяга сумо;2;80;8;раз;68,5;7;"Первая; строка\nи вторая ""строка"""';
-test('portion totals distinguish missing from real zero, retain precision and scale grams',()=>{
- const t=C.totals([{grams:150,nutrients:{kcal:100,protein:10,fat:0,fiber:4,vitaminC:20}},{grams:50,nutrients:{kcal:200,protein:5,fat:4}}]);
- assert.equal(t.kcal.value,250);assert.equal(t.protein.value,17.5);assert.equal(t.fat.value,2);
- assert.equal(t.fiber.value,6);assert.equal(t.fiber.known,1);assert.equal(t.fiber.complete,false);
- assert.equal(t.iodine.value,null);assert.equal(t.iodine.known,0);assert.equal(C.totals([]).kcal.value,null);
-});
-test('invalid portions cannot introduce NaN or negative consumption',()=>{
- for(const grams of [0,-1,Infinity,'abc'])assert.throws(()=>C.totals([{grams,nutrients:{kcal:100}}]));
-});
 test('legacy CSV preserves BOM, quoted semicolons, line breaks, decimal commas and original sets',()=>{
  const r=C.parseWorkoutCSV('\ufeff'+csv,workouts);assert.equal(r.rows,2);assert.equal(Object.keys(r.sessions).length,1);
  const s=r.sessions['pull__2026-11-02'];assert.equal(s.bodyWeight,'68.5');assert.equal(s.notes,'Первая; строка\nи вторая "строка"');
@@ -46,31 +37,28 @@ test('workout series filters dates and uses done sets; zero baseline never yield
  const r=C.workoutSeries(sessions,'sumo','2026-11-01','2026-11-08',true);assert.equal(r.points.length,2);assert.equal(r.change,10);assert.equal(r.percent,12.5);assert.equal(r.points[1].count,6);
  sessions.a.exercises.sumo[0].weight='0';assert.equal(C.workoutSeries(sessions,'sumo','2026-11-01','2026-11-08',true).percent,null);
 });
-test('daily averages ignore missing days and preserve missing nutrient information',()=>{
- const life={days:{'2026-11-01':{breakfast:[{grams:100,nutrients:{kcal:200,vitaminC:10}}]},'2026-11-03':{dinner:[{grams:100,nutrients:{kcal:400}}]}}};
- const r=C.dailySeries(life,'kcal','2026-11-01','2026-11-03');assert.equal(r.average,300);assert.equal(r.loggedDays,2);assert.equal(r.calendarDays,3);assert.equal(r.points[1].value,null);
- const micro=C.dailySeries(life,'vitaminC','2026-11-01','2026-11-03');assert.equal(micro.knownDays,1);assert.equal(micro.average,10);
+test('both versions of the program can coexist on the same date',()=>{
+ const s={day:'pull',date:'2026-12-07',program:3,exercises:{sumo:[{weight:'80',count:'8',done:true}]}};
+ const ids=C.sessionExercises(workouts,s).map(ex=>ex.id);
+ assert.ok(ids.includes('sumo')); assert.ok(ids.includes('bridge'));
+ assert.equal(new Set(ids).size,ids.length);
+ assert.doesNotThrow(()=>C.validateWorkouts({sessions:{'pull__2026-12-07':s}},workouts));
 });
-test('body weight uses separate daily measurements over workout records without duplicating dates',()=>{
- const s={sessions:{a:{date:'2026-11-01',bodyWeight:'68.5'},b:{date:'2026-11-02',bodyWeight:'69'}}};
- const r=C.weightSeries(s,{weights:{'2026-11-01':69.2}},'2026-11-01','2026-11-02');assert.deepEqual(r.points.map(p=>p.value),[69.2,69]);
+test('new CSV carries the revision even for exercises common to both programs',()=>{
+ const r=C.parseWorkoutCSV(header+';Версия программы\n2026-12-07;ТЯНИ;Подтягивания с отягощением;1;10;6;раз;;;;3',workouts);
+ assert.equal(r.sessions['pull__2026-12-07'].program,3);
+ assert.throws(()=>C.parseWorkoutCSV(header+';Версия программы\n2026-12-07;ТЯНИ;Подтягивания с отягощением;1;10;6;раз;;;;0',workouts));
 });
-test('failed second-store write restores previous workout data',()=>{
- const values=new Map([[C.WORKOUT_KEY,'old'],[C.LIFE_KEY,'old-life']]);
- const storage={getItem:k=>values.get(k)??null,setItem(k,v){if(k===C.LIFE_KEY&&v!=='old-life')throw Error('QuotaExceeded');values.set(k,v)},removeItem:k=>values.delete(k)};
- assert.throws(()=>C.persistImport(storage,{sessions:{}},C.newLife()));assert.equal(values.get(C.WORKOUT_KEY),'old');assert.equal(values.get(C.LIFE_KEY),'old-life');
+test('v2 copies only workout history and daily weigh-ins; v3 can round-trip',()=>{
+ const sessions=C.parseWorkoutCSV(csv,workouts).sessions;
+ const legacy={app:'moy-put',version:2,workouts:{sessions},life:{weights:{'2026-11-02':'69,2'},days:{x:'private'}}};
+ const db=C.parseBackup(JSON.stringify(legacy),workouts).workouts;
+ assert.deepEqual(db.weights,{'2026-11-02':69.2}); assert.deepEqual(Object.keys(db).sort(),['sessions','weights']);
+ assert.deepEqual(C.parseBackup(JSON.stringify({app:'moy-put',version:3,workouts:db}),workouts).workouts,db);
+ const existing={sessions:{},weights:{'2026-11-02':70}};
+ assert.equal(C.mergeWorkouts(existing,db).db.weights['2026-11-02'],70);
 });
-test('new diaries have no personal goals; missing goals do not produce percentages',()=>{
- const life=C.newLife();assert.ok(Object.values(life.goals).every(v=>v===null));
- life.days['2026-11-01']={breakfast:[{id:'test',name:'Test',grams:100,nutrients:{kcal:200}}]};
- assert.equal(C.dailySeries(life,'kcal','2026-11-01','2026-11-01').averagePercent,null);
- assert.deepEqual(C.validateLife(life),life);
-});
-test('private goal import preserves optional notes and history; percent averages use only configured days',()=>{
- const incoming=C.newLife();incoming.goals.kcal=2100;incoming.goalNote='Check label units';
- const merged=C.mergeLife(C.newLife(),incoming,true);assert.equal(merged.goalNote,incoming.goalNote);
- merged.days['2026-11-01']={breakfast:[{id:'test',name:'Test',grams:100,nutrients:{kcal:210}}]};
- merged.days['2026-11-02']=merged.days['2026-11-01'];merged.goalHistory=[{from:'2026-11-01',goals:{...C.DEFAULT_GOALS}},{from:'2026-11-02',goals:merged.goals}];
- const result=C.dailySeries(merged,'kcal','2026-11-01','2026-11-02');assert.equal(result.averagePercent,10);assert.equal(result.percentDays,1);
- assert.equal(C.validateLife(merged).goalNote,incoming.goalNote);
+test('daily weigh-ins override session body weights for the same date',()=>{
+ const db={sessions:{a:{date:'2026-11-01',bodyWeight:'68.5'},b:{date:'2026-11-02',bodyWeight:'69'}},weights:{'2026-11-01':69.2}};
+ assert.deepEqual(C.weightSeries(db,'2026-11-01','2026-11-02').points.map(p=>p.value),[69.2,69]);
 });
