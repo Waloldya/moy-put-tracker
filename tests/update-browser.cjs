@@ -33,12 +33,13 @@ const oldApp=`document.getElementById('app').innerHTML='<button>Питание</
   const raw={version:2,weights:{'2026-11-02':68.5},days:{old:'local-only'}};
   await page.evaluate(({workout,raw})=>{localStorage.setItem('moyput_workouts_v1',JSON.stringify(workout));localStorage.setItem('moyput_life_v2',JSON.stringify(raw));},{workout,raw});
   serveLegacy=false;
-  await page.goto(base+'index.html?update=3.0.1');
+  await page.goto(base+'index.html?update=3.1.0');
   await page.locator('#bottomnav').getByRole('button',{name:'Статистика'}).waitFor();
   assert.equal(await page.locator('#bottomnav').getByRole('button',{name:'Питание'}).count(),0);
   assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('moyput_workouts_v1'))),workout);
   await page.locator('[data-screen="analytics"]').click();
   await page.locator('[data-days="0"]').click();
+  await page.getByRole('button',{name:'Вес тела',exact:true}).click();
   assert.match(await page.locator('main').innerText(),/68,5/);
   // A workout edit persists the independent weights without touching the old store.
   await page.locator('[data-screen="home"]').click();await page.locator('[data-workout="calis"]').click();
@@ -64,7 +65,7 @@ const oldApp=`document.getElementById('app').innerHTML='<button>Питание</
   });
   await page.waitForFunction(()=>navigator.serviceWorker.controller?.state === 'activated');
   assert.equal(await page.evaluate(async()=>Boolean(await caches.match('./foods/index.json'))),false);
-  assert.deepEqual(await page.evaluate(()=>caches.keys()),['moy-put-workout-v3.0.1']);
+  assert.deepEqual(await page.evaluate(()=>caches.keys()),['moy-put-workout-v3.1.0']);
   await context.setOffline(true);await page.goto(base);await page.locator('[data-workout="calis"]').click();
   assert.equal(await page.locator('.cardhead').count(),12);
   console.log('PASS: an installed legacy worker updates, retains both workout generations and weigh-ins, and reopens offline.');

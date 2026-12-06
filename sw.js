@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '3.0.1';
+const VERSION = '3.1.0';
 const CACHE = 'moy-put-workout-v' + VERSION;
 const assets = [
   './index.html', './style.css', './stats.css', './data.js', './tracker-core.js', './stats-ui.js',

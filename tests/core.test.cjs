@@ -65,7 +65,7 @@ test('v2 copies only workout history and daily weigh-ins; v3 can round-trip',()=
  const sessions=C.parseWorkoutCSV(csv,workouts).sessions;
  const legacy={app:'moy-put',version:2,workouts:{sessions},life:{weights:{'2026-11-02':'69,2'},days:{x:'private'}}};
  const db=C.parseBackup(JSON.stringify(legacy),workouts).workouts;
- assert.deepEqual(db.weights,{'2026-11-02':69.2}); assert.deepEqual(Object.keys(db).sort(),['sessions','weights']);
+ assert.deepEqual(db.weights,{'2026-11-02':69.2}); assert.deepEqual(db.measurements,{});
  assert.deepEqual(C.parseBackup(JSON.stringify({app:'moy-put',version:3,workouts:db}),workouts).workouts,db);
  const existing={sessions:{},weights:{'2026-11-02':70}};
  assert.equal(C.mergeWorkouts(existing,db).db.weights['2026-11-02'],70);
@@ -73,4 +73,28 @@ test('v2 copies only workout history and daily weigh-ins; v3 can round-trip',()=
 test('daily weigh-ins override session body weights for the same date',()=>{
  const db={sessions:{a:{date:'2026-11-01',bodyWeight:'68.5'},b:{date:'2026-11-02',bodyWeight:'69'}},weights:{'2026-11-01':69.2}};
  assert.deepEqual(C.weightSeries(db,'2026-11-01','2026-11-02').points.map(p=>p.value),[69.2,69]);
+});
+test('body measurements track each site independently in date order and only compare recorded values',()=>{
+ const values={'2026-11-09':{waist:79,thigh:51.5},'2026-11-05':{chest:97},'2026-11-02':{thigh:50,waist:80}};
+ const thigh=C.measurementSeries(values,'thigh','2026-11-01','2026-11-10');
+ assert.deepEqual(thigh.points.map(p=>p.value),[50,51.5]);assert.equal(thigh.change,1.5);assert.equal(thigh.percent,3);
+ assert.equal(C.measurementSeries(values,'waist','2026-11-01','2026-11-10').change,-1);
+ assert.equal(C.measurementSeries(values,'waist','2026-11-05','2026-11-10').change,null);
+ assert.deepEqual(C.measurementSeries(values,'calf','2026-11-01','2026-11-10').points,[]);
+ assert.throws(()=>C.measurementSeries(values,'waist','2026-11-12','2026-11-10'));
+});
+test('v4 backups preserve partial measurements and reimport without overwriting existing values',()=>{
+ const existing={sessions:{},weights:{'2026-11-02':68},measurements:{'2026-11-02':{waist:81}}};
+ const imported={sessions:{},weights:{'2026-11-02':69},measurements:{'2026-11-02':{waist:80,thigh:'50,5'},'2026-11-09':{thigh:51}}};
+ const parsed=C.parseBackup(JSON.stringify({app:'moy-put',version:4,workouts:imported}),workouts).workouts;
+ const merged=C.mergeWorkouts(existing,parsed);
+ assert.equal(merged.addedMeasurements,2);
+ assert.deepEqual(merged.db.measurements,{'2026-11-02':{waist:81,thigh:50.5},'2026-11-09':{thigh:51}});
+ assert.deepEqual(merged.db.weights,existing.weights);
+ const again=C.mergeWorkouts(merged.db,parsed);
+ assert.equal(again.addedMeasurements,0);assert.deepEqual(again.db,merged.db);
+ assert.deepEqual(existing.measurements,{'2026-11-02':{waist:81}});
+ for(const measurements of [[],{'2026-02-31':{waist:70}},{'2026-11-02':{}},{'2026-11-02':{waist:-1}},{'2026-11-02':{waist:'NaN'}},{'2026-11-02':{other:1}}]){
+   assert.throws(()=>C.validateWorkouts({sessions:{},measurements},workouts));
+ }
 });
