@@ -1,7 +1,7 @@
 // A session's program version selects the exercise names and prescriptions used on its date.
-const PROGRAM = 3;
+const PROGRAM = 4;
 
-const workouts = {
+const program3 = {
   pull: { title: 'ТЯНИ', day: 'ПОНЕДЕЛЬНИК', weekday: 1, subtitle: 'Ягодицы и задняя поверхность бедра · спина · руки', exercises: [
     { id: 'bridge', name: 'Ягодичный мост', sets: 3, range: '10–15', unit: 'раз', load: true, kg: 0, rest: 120,
       cue: 'Ляг на спину, согни колени. Толкай пол стопами и поднимай таз до линии плечи–таз–колени. Сожми ягодицы без прогиба в пояснице. Начни с собственного веса. В дневник вноси только добавочный вес на тазу.' },
@@ -50,7 +50,7 @@ const workouts = {
     { id: 'smithIncline', name: 'Наклонный жим в тренажёре Смита', sets: 3, range: '8–12', unit: 'раз', load: true, rest: 150,
       cue: 'Установи скамью под небольшим наклоном, подбери положение под траекторию грифа и настрой ограничители. Опирайся спиной на скамью. Учитывай вес на этом тренажёре одним и тем же способом.' },
     { id: 'incline', name: 'Жим гантелей на наклонной скамье', sets: 2, range: '10–12', unit: 'раз', load: true, rest: 120,
-      cue: 'Сохрани небольшой наклон скамьи. После жима в Смите выбери вес для двух контролируемых подходов. Вводи вес одной гантели.' },
+      cue: 'Сохрани небольшой наклон скамьи. После жима в Смите выбери вес, с которым контролируешь каждое повторение. Вводи вес одной гантели.' },
     { id: 'seatedLateral', name: 'Разведения гантелей в стороны сидя', sets: 2, range: '12–20', unit: 'раз', load: true, rest: 75,
       cue: 'Сядь устойчиво, слегка согни локти. Поднимай руки в стороны без раскачивания корпуса. Записывай вес одной гантели.' },
     { id: 'overheadTriceps', name: 'Разгибание рук из-за головы на блоке', sets: 2, range: '10–15', unit: 'раз', load: true, rest: 75,
@@ -88,6 +88,12 @@ const previousProgram = {
   ]}
 };
 
-for (const [day, plan] of Object.entries(workouts)) {
-  plan.previousExercises = previousProgram[day].exercises;
+const workouts = {};
+for (const [day, plan] of Object.entries(program3)) {
+  const exercises = plan.exercises.map(ex => ({...ex, sets: 3}));
+  workouts[day] = {
+    ...plan,
+    exercises,
+    programs: {1: previousProgram[day].exercises, 3: plan.exercises, [PROGRAM]: exercises}
+  };
 }

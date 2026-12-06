@@ -20,13 +20,13 @@ function csvRows(text){
  if(quoted)throw Error('Незакрытые кавычки в CSV');row.push(cell);if(row.some(v=>v!==''))rows.push(row);return rows;
 }
 
-function catalogue(day, program) {
- const previous = day.previousExercises || [];
- return program === 3 ? [...day.exercises, ...previous] : [...previous, ...day.exercises];
+function catalogue(day, program = 1) {
+ const primary = day.programs[program];
+ return primary.concat(...Object.values(day.programs).filter(entries => entries !== primary));
 }
 function sessionExercises(workouts, session) {
  const day = workouts[session.day];
- const primary = session.program === 3 ? day.exercises : (day.previousExercises || day.exercises);
+ const primary = day.programs[session.program ?? 1];
  const ids = new Set(primary.map(ex => ex.id));
  const extra = catalogue(day, session.program).filter(ex => {
    if (ids.has(ex.id) || !Object.hasOwn(session.exercises, ex.id)) return false;
@@ -54,7 +54,7 @@ function parseWorkoutCSV(text,workouts){
  const [date,dayName,name,set,weight,count,unit,bodyWeight,rpe,notes]=r;
  if(!dateValid(date))throw Error('Строка '+(idx+2)+': неверная дата');
  const day=Object.keys(workouts).find(k=>workouts[k].title===dayName);const version=hasVersion?Number(r[10]):1;
- if(![1,3].includes(version))throw Error('Неизвестная версия программы');
+ if(day && !Object.hasOwn(workouts[day].programs,version))throw Error('Неизвестная версия программы');
  const ex=day&&catalogue(workouts[day],version).find(e=>e.name===name);
  if(!ex)throw Error('Неизвестное упражнение: '+name);if(unit!==ex.unit)throw Error('Единица упражнения не совпадает: '+name);
  const setIndex=positive(set,'Номер подхода')-1;if(!Number.isInteger(setIndex)||setIndex>99)throw Error('Некорректный номер подхода');
@@ -75,7 +75,7 @@ function validateWorkouts(db,workouts){
  if(!object(db)||!object(db.sessions))throw Error('Некорректная история тренировок');const out={sessions:{},weights:validateWeights(db.weights)};
  for(const [key,s] of Object.entries(db.sessions)){
  if(!object(s)||!Object.hasOwn(workouts,s.day)||!dateValid(s.date)||key!==s.day+'__'+s.date||!object(s.exercises))throw Error('Некорректная запись тренировки');
- if(s.program!==undefined&&![1,3].includes(s.program))throw Error('Неизвестная версия программы');
+ if(s.program!==undefined&&(!Number.isInteger(s.program)||!Object.hasOwn(workouts[s.day].programs,s.program)))throw Error('Неизвестная версия программы');
  const dst=copy(s);dst.bodyWeight=s.bodyWeight==null?'':String(s.bodyWeight);dst.rpe=s.rpe==null?'':String(s.rpe);dst.notes=typeof s.notes==='string'?s.notes:'';
  if(dst.bodyWeight!=='')positive(dst.bodyWeight,'Вес тела');if(dst.rpe!==''){const r=positive(dst.rpe,'Сложность');if(r>10)throw Error('Некорректная сложность');}
  if(s.completedAt!=null&&(typeof s.completedAt!=='string'||isNaN(Date.parse(s.completedAt))))throw Error('Некорректная дата завершения');

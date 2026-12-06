@@ -44,6 +44,18 @@ test('both versions of the program can coexist on the same date',()=>{
  assert.equal(new Set(ids).size,ids.length);
  assert.doesNotThrow(()=>C.validateWorkouts({sessions:{'pull__2026-12-07':s}},workouts));
 });
+test('all 24 exercises use three sets in the new plan and keep their original doses in v3 history',()=>{
+ const oldTotals={pull:16,calis:24,push:15};
+ for (const [day,total] of Object.entries({pull:18,calis:36,push:18})) {
+   const session={day,program:4,exercises:{}};
+   const current=C.sessionExercises(workouts,session);
+   const previous=C.sessionExercises(workouts,{...session,program:3});
+   assert.equal(current.length,total/3);
+   assert.ok(current.every(ex=>ex.sets===3));
+   assert.equal(previous.reduce((sum,ex)=>sum+ex.sets,0),oldTotals[day]);
+   assert.deepEqual(current.map(({id,range,unit})=>[id,range,unit]),previous.map(({id,range,unit})=>[id,range,unit]));
+ }
+});
 test('new CSV carries the revision even for exercises common to both programs',()=>{
  const r=C.parseWorkoutCSV(header+';Версия программы\n2026-12-07;ТЯНИ;Подтягивания с отягощением;1;10;6;раз;;;;3',workouts);
  assert.equal(r.sessions['pull__2026-12-07'].program,3);

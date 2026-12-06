@@ -17,6 +17,14 @@ let selected=initialDay(),selectedDate=nextDate(selected),activeScreen='home',ex
 // If the next scheduled workout falls next week, open that week by default.
 {const d=new Date(),sunday=new Date(d.getFullYear(),d.getMonth(),d.getDate()+(7-d.getDay())%7);if(selectedDate>idate(sunday))weekOffset=1;}
 let workoutReadError='',workoutSnapshot=null;
+function updateDraftPrograms(sessions){
+  const today=idate(new Date());
+  for (const session of Object.values(sessions)) {
+    if (session.program===3 && session.date>=today && !session.completedAt && !session.importedFrom) {
+      session.program=PROGRAM;
+    }
+  }
+}
 function loadDb(){
   let stored;
   try {
@@ -32,6 +40,7 @@ function loadDb(){
         }
       } catch { /* The workout store is independent of the old optional store. */ }
     }
+    updateDraftPrograms(result.sessions);
     return result;
   } catch {
     workoutReadError='Не удалось прочитать тренировки. Исходные данные доступны в разделе «Данные».';
@@ -43,6 +52,8 @@ function canWriteWorkouts(){try{if(!workoutReadError&&localStorage.getItem(KEY)!
 function commit(next=db){
   if (!canWriteWorkouts()) return false;
   try {
+    // Import replaces the sessions map. Normal edits already use the current draft plan.
+    if (next.sessions!==db.sessions) updateDraftPrograms(next.sessions);
     const raw=JSON.stringify(next);
     localStorage.setItem(KEY,raw);
     workoutSnapshot=raw; db=next;
@@ -127,7 +138,7 @@ function renderGuide(){
     return `${heading}<div class="guideblock"><button class="guidehead" data-action="guide-expand" data-ex="${ex.id}" aria-expanded="${openedGuide===ex.id}"><span>${esc(ex.name)}</span><span class="chevron">${openedGuide===ex.id?'⌃':'⌄'}</span></button>${openedGuide===ex.id?`<div class="guidecontent"><p>${esc(ex.cue)}</p><p class="footnote">${ex.sets} × ${esc(ex.range)} ${esc(ex.unit)}${ex.perSide?' на сторону':''}. Отдых ${ex.rest} с.</p></div>`:''}</div>`;
   }).join('')}`;
 }
-function renderSettings(){return `<div class="topline"><span class="pill gray">МОИ ДАННЫЕ</span><span class="muted mini">МОЙ ПУТЬ · 3.0.0</span></div><h1>Данные</h1>${StatsUI.renderData()}<div class="cardflat"><h2>История тренировок</h2><button class="ghost wide space-top" data-action="nav" data-screen="history">Открыть историю</button><button class="ghost wide space-top" data-action="export-csv">Выгрузить тренировки в CSV</button></div><div class="cardflat"><h2>На главном экране iPhone</h2><p class="footnote">Открой адрес приложения в Safari → «Поделиться» → «На экран Домой». После первого открытия с интернетом тренировки, техника и статистика доступны офлайн.</p><p class="footnote">Записи хранятся на устройстве. Для переноса на другой телефон загрузи полную копию JSON. После обновления закрой приложение и открой снова.</p></div>`}
+function renderSettings(){return `<div class="topline"><span class="pill gray">МОИ ДАННЫЕ</span><span class="muted mini">МОЙ ПУТЬ · 3.0.1</span></div><h1>Данные</h1>${StatsUI.renderData()}<div class="cardflat"><h2>История тренировок</h2><button class="ghost wide space-top" data-action="nav" data-screen="history">Открыть историю</button><button class="ghost wide space-top" data-action="export-csv">Выгрузить тренировки в CSV</button></div><div class="cardflat"><h2>На главном экране iPhone</h2><p class="footnote">Открой адрес приложения в Safari → «Поделиться» → «На экран Домой». После первого открытия с интернетом тренировки, техника и статистика доступны офлайн.</p><p class="footnote">Записи хранятся на устройстве. Для переноса на другой телефон загрузи полную копию JSON. После обновления закрой приложение и открой снова.</p></div>`}
 function renderNav(){const buttons=[['home','Тренировки'],['analytics','Статистика'],['guide','Техника'],['settings','Данные']];document.getElementById('bottomnav').innerHTML=buttons.map(([key,name])=>`<button class="navbutton ${activeScreen===key?'active':''}" data-action="nav" data-screen="${key}" aria-current="${activeScreen===key?'page':'false'}">${svg(key)}<span>${name}</span></button>`).join('')}
 function render(){document.getElementById('app').innerHTML=`<header><div class="brand"><div class="logo" aria-hidden="true">M</div><div><div class="eyebrow">МОЙ ПУТЬ · 2026</div><div class="brandname">ДНЕВНИК ТРЕНИРОВОК</div></div></div><button class="iconbutton" data-action="nav" data-screen="settings" title="Данные">${svg('settings')}</button></header>`+({home:renderHome,history:renderHistory,guide:renderGuide,settings:renderSettings,analytics:StatsUI.renderAnalytics}[activeScreen]||renderHome)();renderNav();drawTimer()}
 function toast(message){const el=document.getElementById('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>el.classList.remove('show'),2900)}
