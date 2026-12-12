@@ -7,7 +7,7 @@ const dateOffset = (date, days) => {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 };
-const SECTIONS = {training:'Рабочие веса', weight:'Вес тела', measurements:'Замеры'};
+const SECTIONS = {training:'Рабочие веса', weight:'Вес тела'};
 let api, start, end, weightDate, measureDate, pendingImport = null;
 let section = 'training', exercise = '', metric = '', preset = 30;
 const dateLabel = value => value.slice(8) + '.' + value.slice(5, 7);
@@ -76,13 +76,13 @@ function init(bridge) {
         break;
       case 'edit-record': {
         const date=button.dataset.date;
-        const isWeight=section==='weight';
+        const isWeight=!button.dataset.metric;
         if (isWeight) weightDate=date;
         else measureDate=date;
         api.render();
         const entry=document.getElementById('measurement-entry');
         if (entry) entry.open=true;
-        const form=document.querySelector('[data-stats-form="'+section+'"]');
+        const form=document.querySelector('[data-stats-form="'+(isWeight?'weight':'measurements')+'"]');
         form?.querySelector(isWeight?'[name="kg"]':'[name="'+button.dataset.metric+'"]')?.focus();
         break;
       }
@@ -174,14 +174,16 @@ function changeFromPrevious(points,index) {
 }
 
 function renderTraining(db) {
-  const all=new Map(Object.values(api.workouts).flatMap(w=>w.exercises).map(ex=>[ex.id,ex]));
+  const all=new Map(Object.entries(api.workouts).filter(([day])=>day!=='calis').flatMap(([,w])=>w.exercises).map(ex=>[ex.id,ex]));
   for (const session of Object.values(db.sessions)) {
     for (const ex of C.sessionExercises(api.workouts,session)) {
       if (!all.has(ex.id) && session.exercises[ex.id]?.some(set=>set.done)) all.set(ex.id,ex);
     }
   }
+  const oldCalf=Object.fromEntries(Object.entries(db.sessions).filter(([,s])=>(s.program??1)<5));
+  if(Object.values(oldCalf).some(s=>s.exercises.singleCalf?.some(v=>v.done))) all.set('singleCalfReps',{...api.workouts.push.programs[4].find(ex=>ex.id==='singleCalf'),id:'singleCalfReps',name:'Подъём на носок — прежние повторы'});
   const summaries=Array.from(all.values(),ex=>({
-    ex, series:C.workoutSeries(db.sessions,ex.id,start,end,Boolean(ex.load))
+    ex, series:C.workoutSeries(ex.id==='singleCalfReps'?oldCalf:db.sessions,ex.id==='singleCalfReps'?'singleCalf':ex.id,start,end,Boolean(ex.load))
   }));
   const gains=summaries.filter(row=>row.ex.load && row.series.points.length);
   const selection=summaries.find(row=>row.ex.id===exercise) || gains[0] || summaries.find(row=>row.series.points.length) || summaries[0];
@@ -230,13 +232,13 @@ function renderMeasurements(db) {
     ${trendSummary(current.series,'см')}${chart(current.series.points,current.label,'см')}${bodyHistory(current.series,current.id)}</section>`;
 }
 
-function renderAnalytics() {
+function renderAnalytics(anthropometry=false) {
   const db=api.getDb();
   const tabs=Object.entries(SECTIONS).map(([id,label])=>`<button id="stats-${id}" type="button" data-stats="section" data-section="${id}" aria-pressed="${section===id}">${label}</button>`).join('');
   const shortcuts=[[7,'7 дней'],[30,'30 дней'],[90,'90 дней'],[0,'Всё время']].map(([n,label])=>`<button type="button" class="chip ${preset===n?'selected':''}" data-stats="period" data-days="${n}" aria-pressed="${preset===n}">${label}</button>`).join('');
-  const content=section==='weight'?renderWeight(db):section==='measurements'?renderMeasurements(db):renderTraining(db);
-  return `<div class="topline"><button class="textlink" data-action="nav" data-screen="history">История тренировок →</button></div><h1>Статистика</h1>
-    <div class="stats-tabs" role="group" aria-label="Виды статистики">${tabs}</div>
+  const content=anthropometry?renderMeasurements(db):section==='weight'?renderWeight(db):renderTraining(db);
+  return `<div class="topline"><button class="textlink" data-action="nav" data-screen="history">История тренировок →</button></div><h1>${anthropometry?'Антропометрия':'Статистика'}</h1>
+    ${anthropometry?'':`<div class="stats-tabs" role="group" aria-label="Виды статистики">${tabs}</div>`}
     <div class="stats-period"><div class="range-shortcuts">${shortcuts}</div>
     <details class="custom-period"><summary>Период · ${fullDate(start)} — ${fullDate(end)}</summary><form data-stats-form="range"><div class="field-grid">
     <label>Начало периода<input name="start" type="date" value="${start}" required></label><label>Конец периода<input name="end" type="date" value="${end}" required></label></div>
@@ -277,5 +279,5 @@ function exportAll() {
   api.download('MOY_PUT_backup_'+api.today()+'.json',JSON.stringify(backup,null,2),'application/json;charset=utf-8');
   api.toast('Резервная копия подготовлена');
 }
-window.StatsUI={init,renderAnalytics,renderData,confirmImport,exportAll};
+window.StatsUI={init,renderAnalytics,renderAnthropometry:()=>renderAnalytics(true),renderData,confirmImport,exportAll};
 })();

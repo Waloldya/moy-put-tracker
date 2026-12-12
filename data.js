@@ -1,5 +1,13 @@
 // A session's program version selects the exercise names and prescriptions used on its date.
-const PROGRAM = 4;
+const PROGRAM = 5;
+const ROTATION_START = '2026-12-14';
+function scheduledWorkout(date) {
+  const d = new Date(date+'T12:00:00Z'), w = d.getUTCDay();
+  if (![1,3,5].includes(w)) return null;
+  if (date < ROTATION_START) return ({1:'pull',3:'calis',5:'push'})[w];
+  const week = Math.floor((Date.parse(date)-Date.parse(ROTATION_START))/604800000);
+  return (week*3+(w-1)/2)%2===0?'pull':'push';
+}
 
 const program3 = {
   pull: { title: 'ТЯНИ', day: 'ПОНЕДЕЛЬНИК', weekday: 1, subtitle: 'Ягодицы и задняя поверхность бедра · спина · руки', exercises: [
@@ -90,10 +98,11 @@ const previousProgram = {
 
 const workouts = {};
 for (const [day, plan] of Object.entries(program3)) {
-  const exercises = plan.exercises.map(ex => ({...ex, sets: 3}));
+  const v4 = plan.exercises.map(ex => ({...ex, sets: 3}));
+  const exercises = v4.map(ex => ex.id==='singleCalf' ? {...ex, name:'Подъёмы на носки стоя', load:true, perSide:false, cue:'Выполняй подъёмы стоя с контролируемой амплитудой и короткой паузой вверху. Записывай рабочий вес в кг; без отягощения — 0 кг.'} : {...ex});
   workouts[day] = {
     ...plan,
     exercises,
-    programs: {1: previousProgram[day].exercises, 3: plan.exercises, [PROGRAM]: exercises}
+    programs: {1: previousProgram[day].exercises, 3: plan.exercises, 4: v4, ...(day==='calis'?{}:{[PROGRAM]: exercises})}
   };
 }
