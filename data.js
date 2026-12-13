@@ -3,6 +3,7 @@ const PROGRAM = 5;
 const ROTATION_START = '2026-12-14';
 function scheduledWorkout(date) {
   const d = new Date(date+'T12:00:00Z'), w = d.getUTCDay();
+  if (date >= ROTATION_START && (w===2 || w===4)) return 'handstand';
   if (![1,3,5].includes(w)) return null;
   if (date < ROTATION_START) return ({1:'pull',3:'calis',5:'push'})[w];
   const week = Math.floor((Date.parse(date)-Date.parse(ROTATION_START))/604800000);
@@ -106,3 +107,25 @@ for (const [day, plan] of Object.entries(program3)) {
     programs: {1: previousProgram[day].exercises, 3: plan.exercises, 4: v4, ...(day==='calis'?{}:{[PROGRAM]: exercises})}
   };
 }
+
+const handstandExercises = [
+  {id:'pikeHold', name:'Уголок на опоре', range:'20–30', unit:'сек', rest:60,
+   cue:'Стопы на устойчивой скамье. Подними таз над плечами, выпрями руки и отталкивайся ладонями от пола.'},
+  {id:'highPikeHold', name:'Высокий уголок', range:'15–25', unit:'сек', rest:75,
+   cue:'Поставь стопы на более высокую устойчивую опору. Держи таз над плечами, плечи над кистями. Напряги пресс.'},
+  {id:'wallWalk', name:'Заход по стене', range:'1–2', unit:'раз', rest:90,
+   cue:'Из планки шагай стопами вверх по стене, а руками к ней. Держись грудью к стене 10–20 секунд. Оставь силы на обратный путь. Один подъём и спуск считаются за раз.'},
+  {id:'kickUp', name:'Выход в стойку махом', range:'3–5', unit:'попыток', rest:90,
+   cue:'Ладони на полу у стены. Сделай мах одной ногой и слегка оттолкнись другой. Мягко коснись стены пяткой. Опускай ноги по очереди.'},
+  {id:'fingerBalance', name:'Баланс на пальцах у стены', range:'5–8', unit:'раз', rest:75,
+   cue:'В стойке спиной к стене мягко надави подушечками пальцев на пол. Отведи пятки от стены на 1–3 секунды без толчка ногами и плавно верни. Ладони остаются на полу.'}
+].map(ex => ({...ex, block:'Стойка на руках', sets:3, load:false}));
+
+const absExercises = workouts.calis.programs[4]
+  .filter(ex => ['crunch','reverseCrunch','sidePlank'].includes(ex.id))
+  .map(ex => ({...ex, block:'Пресс'}));
+const skillSession = [...handstandExercises, ...absExercises];
+workouts.handstand = {
+  title:'СТОЙКА + ПРЕСС', subtitle:'5 упражнений на стойку и 3 на пресс',
+  exercises:skillSession, programs:{[PROGRAM]:skillSession}
+};
