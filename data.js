@@ -1,8 +1,11 @@
 // A session's program version selects the exercise names and prescriptions used on its date.
 const PROGRAM = 5;
 const ROTATION_START = '2026-12-14';
+const FIXED_START = '2026-12-28';
+const FIXED_WEEK = [null, 'pull', 'push', null, 'pull', 'push', null];
 function scheduledWorkout(date) {
   const d = new Date(date+'T12:00:00Z'), w = d.getUTCDay();
+  if (date >= FIXED_START) return FIXED_WEEK[w];
   if (date >= ROTATION_START && (w===2 || w===4)) return 'handstand';
   if (![1,3,5].includes(w)) return null;
   if (date < ROTATION_START) return ({1:'pull',3:'calis',5:'push'})[w];

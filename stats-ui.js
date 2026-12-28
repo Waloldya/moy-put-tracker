@@ -174,7 +174,7 @@ function changeFromPrevious(points,index) {
 }
 
 function renderTraining(db) {
-  const all=new Map(Object.entries(api.workouts).filter(([day])=>day!=='calis').flatMap(([,w])=>w.exercises).map(ex=>[ex.id,ex]));
+  const all=new Map(Object.entries(api.workouts).filter(([day])=>day==='pull'||day==='push').flatMap(([,w])=>w.exercises).map(ex=>[ex.id,ex]));
   for (const session of Object.values(db.sessions)) {
     for (const ex of C.sessionExercises(api.workouts,session)) {
       if (!all.has(ex.id) && session.exercises[ex.id]?.some(set=>set.done)) all.set(ex.id,ex);
